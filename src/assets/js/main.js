@@ -13,6 +13,46 @@
   };
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  /** 手机端默认收起长列表，桌面端和无脚本环境保留完整展开内容 */
+  function setupMobileDetails() {
+    var mobile = window.matchMedia('(max-width: 600px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse)');
+    var detailsList = $$('[data-mobile-fold]');
+    /** 断点切换时恢复桌面完整内容，手机保留原生展开操作 */
+    function update() {
+      detailsList.forEach(function (details) {
+        details.open = !mobile.matches;
+        $('summary', details).tabIndex = mobile.matches ? 0 : -1;
+      });
+    }
+    detailsList.forEach(function (details) {
+      $('summary', details).addEventListener('click', function (e) {
+        if (!mobile.matches) e.preventDefault();
+      });
+      details.addEventListener('toggle', function () {
+        if (details.open) syncCalendars();
+      });
+    });
+    update();
+    if (mobile.addEventListener) mobile.addEventListener('change', update);
+    else mobile.addListener(update);
+  }
+  setupMobileDetails();
+
+  /** 日历首次可见且图片加载后滚到最新周，不覆盖用户之后的手动滚动 */
+  function syncCalendars() {
+    $$('.cal-scroll').forEach(function (el) {
+      var img = $('img', el);
+      if (!el.clientWidth || el.scrollWidth <= el.clientWidth || el.getAttribute('data-latest-shown') || (img && !img.complete)) return;
+      el.scrollLeft = el.scrollWidth;
+      el.setAttribute('data-latest-shown', 'true');
+    });
+  }
+  $$('.cal-scroll img').forEach(function (img) {
+    img.addEventListener('load', syncCalendars);
+  });
+  window.addEventListener('resize', syncCalendars);
+  requestAnimationFrame(syncCalendars);
+
   /**
    * 安全读取 localStorage（隐私模式下可能抛错）
    * @param {string} key 键
@@ -516,11 +556,18 @@
     hero.addEventListener(
       'touchstart',
       function (e) {
+        if (e.touches.length !== 1) {
+          startX = null;
+          return;
+        }
         startX = e.touches[0].clientX;
         startY = e.touches[0].clientY;
       },
       { passive: true },
     );
+    hero.addEventListener('touchcancel', function () {
+      startX = null;
+    }, { passive: true });
     hero.addEventListener(
       'touchend',
       function (e) {
@@ -1050,11 +1097,29 @@
   /** 打开命令面板 */
   function openPalette() {
     if (!palette || palette.open) return;
+    if (menuBtn && nav) setMenu(false);
     renderPalette('');
     pInput.value = '';
     if (palette.showModal) palette.showModal();
     else palette.setAttribute('open', '');
+    syncPaletteViewport();
     pInput.focus();
+    setTimeout(syncPaletteViewport, 80);
+  }
+
+  /** 键盘弹出时让命令面板贴合浏览器当前可视区域 */
+  function syncPaletteViewport() {
+    if (!window.visualViewport) return;
+    var viewport = window.visualViewport;
+    document.documentElement.style.setProperty('--visual-height', viewport.height + 'px');
+    document.documentElement.style.setProperty(
+      '--visual-bottom',
+      Math.max(0, window.innerHeight - viewport.offsetTop - viewport.height) + 'px',
+    );
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncPaletteViewport);
+    window.visualViewport.addEventListener('scroll', syncPaletteViewport);
   }
 
   /** 关闭命令面板 */
@@ -1065,8 +1130,10 @@
   }
 
   if (palette && F.shortcuts) {
-    var openBtn = $('#palette-open');
-    if (openBtn) openBtn.addEventListener('click', openPalette);
+    $('#palette-close').addEventListener('click', closePalette);
+    $$('[data-palette-open]').forEach(function (openBtn) {
+      openBtn.addEventListener('click', openPalette);
+    });
     pInput.addEventListener('input', function () {
       renderPalette(pInput.value);
     });
@@ -1094,11 +1161,11 @@
   if (F.shortcuts) {
     document.addEventListener('keydown', function (e) {
       var tag = (e.target.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable) return;
       if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         return openPalette();
       }
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === '/') {
         e.preventDefault();

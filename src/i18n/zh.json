@@ -145,5 +145,11 @@
     "prev": "上一张壁纸",
     "next": "下一张壁纸",
     "random": "随机壁纸"
+  },
+  "responsive": {
+    "languages": "语言分布",
+    "skills": "技能、工具与贡献",
+    "timeline": "查看完整时间线",
+    "close": "关闭命令面板"
   }
 }
