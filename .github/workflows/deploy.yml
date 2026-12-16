@@ -51,9 +51,7 @@ jobs:
         env:
           # 用于读取 GitHub 数据，提高接口速率限制并获取贡献日历
           GITHUB_TOKEN: ${{ secrets.GH_PROFILE_TOKEN || secrets.GITHUB_TOKEN }}
-          # 自定义域名时为空字符串，项目页时为 /仓库名
-          SITE_BASE: ${{ steps.pages.outputs.base_path }}
-          SITE_URL: ${{ steps.pages.outputs.base_url }}
+          # 正式 URL 和部署子路径统一读取 site.config.js，避免 Pages 的旧域名或 http 覆盖 SEO 地址
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

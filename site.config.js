@@ -8,7 +8,7 @@ export default {
   /** 站点基础信息 */
   site: {
     /** 正式访问地址（用于 sitemap、canonical、分享卡片），不要以 / 结尾 */
-    url: 'https://greglee0.github.io/homepager',
+    url: 'https://blog.greglee.cn/homepager',
     /** 自定义域名，填写后会生成 CNAME 文件；留空则使用 GitHub Pages 默认地址 */
     cname: '',
     title: { zh: '铭记的主页', en: "Greglee's Home" },
@@ -19,6 +19,8 @@ export default {
     keywords: 'Greglee,铭记,AIDE-Plus,Android,个人主页',
     /** 主题色，会用于浏览器地址栏和强调色 */
     themeColor: '#3f51b5',
+    /** 深色系统主题下的浏览器地址栏颜色 */
+    themeColorDark: '#0b0d14',
     /** 建站日期，用于页脚“已运行 N 天”，留空则不显示 */
     since: '2025-08-03',
     /** 默认语言：zh 或 en，另一种语言会生成在 /en/ 目录下 */
@@ -132,7 +134,7 @@ export default {
   /** 博客：构建时依次尝试 feeds，读取最新文章 */
   blog: {
     url: 'https://blog.greglee.cn',
-    feeds: ['https://blog.greglee.cn/atom.xml', 'https://blog.greglee.cn/search.json', 'https://blog.greglee.cn/search.xml'],
+    feeds: ['https://blog.greglee.cn/atom.xml'],
     /** 展示文章数量 */
     count: 6,
   },
