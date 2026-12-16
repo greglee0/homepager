@@ -145,5 +145,11 @@
     "prev": "Previous wallpaper",
     "next": "Next wallpaper",
     "random": "Random wallpaper"
+  },
+  "responsive": {
+    "languages": "Languages",
+    "skills": "Skills, tools, and contributions",
+    "timeline": "View full timeline",
+    "close": "Close command palette"
   }
 }

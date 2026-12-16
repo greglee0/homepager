@@ -94,7 +94,7 @@ function renderHeader(ctx) {
       <button class="icon-btn" type="button" id="theme-toggle" title="${esc(t('theme.toggle'))}" aria-label="${esc(t('theme.toggle'))}">
         ${icon('sun', 'i-light')}${icon('moon', 'i-dark')}${icon('monitor', 'i-auto')}
       </button>
-      ${config.features.shortcuts ? `<button class="icon-btn hide-sm" type="button" id="palette-open" title="${esc(t('palette.hint'))}" aria-label="${esc(t('palette.hint'))}">${icon('command')}</button>` : ''}
+      ${config.features.shortcuts ? `<button class="icon-btn" type="button" data-palette-open title="${esc(t('palette.hint'))}" aria-label="${esc(t('palette.hint'))}">${icon('command')}</button>` : ''}
       <button class="icon-btn show-sm" type="button" id="menu-toggle" aria-expanded="false" aria-controls="nav" aria-label="${esc(t('menu'))}">${icon('menu', 'i-open')}${icon('x', 'i-close')}</button>
     </div>
   </div>
@@ -340,7 +340,7 @@ function renderReleases(ctx) {
       </div>
       <div class="release-side">
         ${L.notes.length ? `<h4>${esc(t('release.highlights'))}</h4><ul class="notes">${L.notes.map(noteItem).join('')}</ul>` : ''}
-        <h4>${esc(t('release.history'))}</h4><ul class="history">${history}</ul>
+        <details class="mobile-fold release-history" data-mobile-fold open><summary>${esc(t('release.history'))}</summary><div class="mobile-fold-content"><ul class="history">${history}</ul></div></details>
       </div>
     </article>`;
     })
@@ -568,8 +568,8 @@ function renderProjects(ctx) {
   <div class="container">
     ${sectionHead('projects', t('sections.projects'), `<a class="more" href="https://github.com/${esc(config.profile.github)}?tab=repositories" target="_blank" rel="noopener">GitHub ${icon('external')}</a>`)}
     <div class="repo-grid">${featured}</div>
-    ${recent ? `<h3 class="sub-title reveal">${esc(t('sections.recent'))}</h3><div class="repo-grid">${recent}</div>` : ''}
-    ${config.features.languages ? renderLanguages(ctx) : ''}
+    ${recent ? `<details class="mobile-fold recent-fold reveal" data-mobile-fold open><summary>${esc(t('sections.recent'))}</summary><div class="mobile-fold-content"><div class="repo-grid">${recent}</div></div></details>` : ''}
+    ${config.features.languages ? `<details class="mobile-fold reveal" data-mobile-fold open><summary>${esc(t('responsive.languages'))}</summary><div class="mobile-fold-content">${renderLanguages(ctx)}</div></details>` : ''}
   </div>
 </section>`;
 }
@@ -592,9 +592,11 @@ function renderSkills(ctx) {
   return `<section class="section" id="skills" aria-labelledby="skills-title">
   <div class="container">
     ${sectionHead('skills', t('sections.skills'))}
-    <ul class="card skills">${bars}</ul>
-    ${renderTools(ctx)}
-    ${config.features.contributions ? renderContributions(ctx) : ''}
+    <details class="mobile-fold" data-mobile-fold open><summary>${esc(t('responsive.skills'))}</summary><div class="mobile-fold-content">
+      <ul class="card skills">${bars}</ul>
+      ${renderTools(ctx)}
+      ${config.features.contributions ? renderContributions(ctx) : ''}
+    </div></details>
   </div>
 </section>`;
 }
@@ -642,7 +644,7 @@ function renderTimeline(ctx) {
   return `<section class="section" id="timeline" aria-labelledby="timeline-title">
   <div class="container">
     ${sectionHead('timeline', t('sections.timeline'))}
-    <ol class="timeline">${items}</ol>
+    <details class="mobile-fold" data-mobile-fold open><summary>${esc(t('responsive.timeline'))}</summary><div class="mobile-fold-content"><ol class="timeline">${items}</ol></div></details>
   </div>
 </section>`;
 }
@@ -695,7 +697,7 @@ function renderPalette(ctx) {
   const { t } = ctx;
   return `<dialog class="palette" id="palette" aria-label="${esc(t('palette.hint'))}">
   <div class="palette-box">
-    <input id="palette-input" type="text" autocomplete="off" spellcheck="false" placeholder="${esc(t('palette.placeholder'))}" aria-label="${esc(t('palette.placeholder'))}">
+    <div class="palette-search"><input id="palette-input" type="text" autocomplete="off" spellcheck="false" placeholder="${esc(t('palette.placeholder'))}" aria-label="${esc(t('palette.placeholder'))}"><button class="icon-btn" id="palette-close" type="button" aria-label="${esc(t('responsive.close'))}">${icon('x')}</button></div>
     <ul id="palette-list" role="listbox"></ul>
     <p class="palette-foot"><kbd>↑</kbd><kbd>↓</kbd> · <kbd>Enter</kbd> · <kbd>Esc</kbd></p>
   </div>
