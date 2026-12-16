@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { readJSON, writeFile } from './utils.js';
+import { readJSON, writeCache } from './utils.js';
 
 const API = 'https://api.github.com';
 
@@ -12,9 +12,11 @@ async function gh(endpoint) {
   const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'homepager-build' };
   const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(API + endpoint, { headers, signal: AbortSignal.timeout(15000) });
+  const res = await fetch(API + endpoint, { headers, signal: AbortSignal.timeout(15000) }).catch((err) => {
+    throw new Error(String(err.name) + ': ' + err.message + ' @ ' + endpoint);
+  });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} @ ${endpoint}`);
-  return res.json();
+  return res.json().catch(() => { throw new Error('JSON 响应无法解析 @ ' + endpoint); });
 }
 
 /**
@@ -35,7 +37,9 @@ async function fetchContributions(login) {
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} @ /graphql`);
   const json = await res.json();
   const cal = json?.data?.user?.contributionsCollection?.contributionCalendar;
-  if (!cal) throw new Error(`GraphQL 无数据：${JSON.stringify(json.errors || json).slice(0, 120)}`);
+  if (!cal || !Number.isFinite(cal.totalContributions) || !Array.isArray(cal.weeks) || cal.weeks.some((w) =>
+    !Array.isArray(w?.contributionDays) || w.contributionDays.some((d) => typeof d?.date !== 'string' || !Number.isFinite(d.contributionCount)),
+  )) throw new Error('GraphQL 贡献日历缺失或格式异常');
   const levels = { NONE: 0, FIRST_QUARTILE: 1, SECOND_QUARTILE: 2, THIRD_QUARTILE: 3, FOURTH_QUARTILE: 4 };
   return {
     total: cal.totalContributions,
@@ -51,6 +55,8 @@ async function fetchContributions(login) {
  * @returns {object} 精简后的仓库信息
  */
 function slimRepo(r) {
+  if (!r || typeof r.full_name !== 'string' || typeof r.name !== 'string' || typeof r.html_url !== 'string' ||
+    !Number.isFinite(r.stargazers_count) || !Number.isFinite(r.forks_count)) throw new Error('仓库响应格式异常');
   return {
     full_name: r.full_name,
     name: r.name,
@@ -73,7 +79,12 @@ function slimRepo(r) {
  * @returns {Promise<object>} 发布信息摘要
  */
 async function fetchReleases(repo) {
-  const list = (await gh(`/repos/${repo}/releases?per_page=100`)).filter((r) => !r.draft);
+  const response = await gh(`/repos/${repo}/releases?per_page=100`);
+  if (!Array.isArray(response) || response.some((r) => !r || typeof r.tag_name !== 'string' ||
+    typeof r.html_url !== 'string' || !Array.isArray(r.assets) ||
+    (r.body != null && typeof r.body !== 'string') || r.assets.some((a) => typeof a?.name !== 'string' || !Number.isFinite(a.download_count)),
+  )) throw new Error(`${repo} 发布响应格式异常`);
+  const list = response.filter((r) => !r.draft);
   if (!list.length) throw new Error(`${repo} 没有发布版本`);
   /** 统计单个版本所有附件的下载次数 */
   const downloadsOf = (r) => r.assets.reduce((sum, a) => sum + a.download_count, 0);
@@ -122,8 +133,16 @@ async function fetchReleases(repo) {
  */
 export async function loadGithubData(config, root, opts = {}) {
   const cacheFile = path.join(root, 'data', 'github.json');
-  const cache = (await readJSON(cacheFile)) || { user: null, repos: [], featured: {}, contributions: null, fetchedAt: null };
-  cache.releases = cache.releases || {};
+  const cached = await readJSON(cacheFile);
+  const cache = {
+    user: cached?.user && typeof cached.user.login === 'string' ? cached.user : null,
+    repos: Array.isArray(cached?.repos) ? cached.repos.filter((r) => r && typeof r.name === 'string') : [],
+    featured: cached?.featured && typeof cached.featured === 'object' && !Array.isArray(cached.featured) ? cached.featured : {},
+    contributions: Array.isArray(cached?.contributions?.weeks) ? cached.contributions : null,
+    releases: cached?.releases && typeof cached.releases === 'object' && !Array.isArray(cached.releases) ? cached.releases : {},
+    fetchedAt: cached?.fetchedAt || null,
+  };
+  if (!cached || typeof cached !== 'object') console.warn('  ⚠ GitHub 缓存缺失或格式异常，使用配置中的资料');
   if (opts.offline) return cache;
 
   const login = config.profile.github;
@@ -132,6 +151,8 @@ export async function loadGithubData(config, root, opts = {}) {
 
   const tasks = [
     gh(`/users/${login}`).then((u) => {
+      if (!u || typeof u.login !== 'string' || typeof u.avatar_url !== 'string' ||
+        !Number.isFinite(u.public_repos) || !Number.isFinite(u.followers) || !Number.isFinite(u.following)) throw new Error('用户响应格式异常');
       result.user = {
         login: u.login,
         name: u.name,
@@ -146,6 +167,7 @@ export async function loadGithubData(config, root, opts = {}) {
       changed = true;
     }),
     gh(`/users/${login}/repos?per_page=100&sort=pushed`).then((list) => {
+      if (!Array.isArray(list)) throw new Error('仓库列表响应格式异常');
       result.repos = list.map(slimRepo);
       changed = true;
     }),
@@ -173,7 +195,7 @@ export async function loadGithubData(config, root, opts = {}) {
 
   if (changed) {
     result.fetchedAt = new Date().toISOString();
-    await writeFile(cacheFile, JSON.stringify(result, null, 2) + '\n');
+    await writeCache(cacheFile, result, 'GitHub');
   }
   console.log(`  ✓ GitHub 数据：${settled.length - failed.length}/${settled.length} 个接口成功`);
   return result;

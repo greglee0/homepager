@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadGithubData } from './lib/github.js';
 import { loadPosts } from './lib/feed.js';
 import { loadBing } from './lib/bing.js';
-import { copyDir, minifyCss, minifyHtml, pick, readJSON, writeFile } from './lib/utils.js';
+import { copyDir, esc, minifyCss, minifyHtml, pick, readJSON, writeFile } from './lib/utils.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(ROOT, 'src');
@@ -61,18 +61,27 @@ function validateConfig(config) {
  * @param {object} [opts]
  * @param {boolean} [opts.offline] 只使用缓存的 GitHub 数据
  * @param {boolean} [opts.dev] 开发模式：不压缩，并注入热更新脚本
+ * @param {boolean} [opts.minify] 生产模式默认压缩，可设为 false 关闭
  * @param {string} [opts.base] 部署子路径，默认读取环境变量 SITE_BASE
  * @returns {Promise<{ outDir: string, ms: number }>}
  */
 export async function build(opts = {}) {
   const started = Date.now();
-  const base = normalizeBase(opts.base ?? process.env.SITE_BASE);
   // 每次构建都重新导入配置，开发模式下修改配置能立即生效
   const configUrl = `${pathToFileURL(path.join(ROOT, 'site.config.js')).href}?t=${started}`;
   const config = (await import(configUrl)).default;
-  // CI 中可通过 SITE_URL 覆盖访问地址（GitHub Actions 会自动传入 Pages 地址）
-  if (process.env.SITE_URL) config.site.url = process.env.SITE_URL.replace(/\/+$/, '');
   validateConfig(config);
+  // 正式地址只取配置；强制 HTTPS，避免 Pages 元数据覆盖为跳转域名。
+  const siteUrl = new URL(config.site.url);
+  siteUrl.protocol = 'https:';
+  siteUrl.search = '';
+  siteUrl.hash = '';
+  config.site.url = siteUrl.href.replace(/\/+$/, '');
+  if (process.env.SITE_URL && process.env.SITE_URL.replace(/\/+$/, '') !== config.site.url) {
+    console.warn('  ⚠ SITE_URL 与正式配置不同，使用 site.config.js 中的 HTTPS 地址');
+  }
+  const base = normalizeBase(opts.base ?? process.env.SITE_BASE ?? siteUrl.pathname);
+  const minify = !opts.dev && opts.minify !== false;
 
   // 模板也带时间戳重新导入，保证开发模式修改模板后能热更新
   const { createContext, renderIndex, renderNotFound } = await import(
@@ -91,7 +100,7 @@ export async function build(opts = {}) {
   // 处理 CSS / JS：生产模式压缩并加哈希
   let css = await fs.readFile(path.join(SRC, 'assets', 'css', 'main.css'), 'utf8');
   let js = await fs.readFile(path.join(SRC, 'assets', 'js', 'main.js'), 'utf8');
-  if (!opts.dev) css = minifyCss(css);
+  if (minify) css = minifyCss(css);
   if (opts.dev) js += `\n;new EventSource('/__reload').onmessage=()=>location.reload();`;
   const assets = {
     css: `assets/${opts.dev ? 'main.css' : hashed('main.css', css)}`,
@@ -101,7 +110,7 @@ export async function build(opts = {}) {
   await writeFile(path.join(OUT, assets.js), js);
 
   const buildTime = new Date().toISOString();
-  const finalize = (html) => (opts.dev ? html : minifyHtml(html));
+  const finalize = (html) => (minify ? minifyHtml(html) : html);
   const langs = ['zh', 'en'];
   for (const lang of langs) {
     const dict = await readJSON(path.join(SRC, 'i18n', `${lang}.json`));
@@ -135,7 +144,7 @@ async function writeSeoFiles(config, base, buildTime) {
   const pages = [`${url}/`, `${url}/${other}/`];
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${pages.map((loc) => `  <url><loc>${loc}</loc><lastmod>${buildTime.slice(0, 10)}</lastmod></url>`).join('\n')}
+${pages.map((loc) => `  <url><loc>${esc(loc)}</loc><lastmod>${buildTime.slice(0, 10)}</lastmod></url>`).join('\n')}
 </urlset>
 `;
   await writeFile(path.join(OUT, 'sitemap.xml'), sitemap);
@@ -146,20 +155,26 @@ ${pages.map((loc) => `  <url><loc>${loc}</loc><lastmod>${buildTime.slice(0, 10)}
     name: pick(config.site.title, lang),
     short_name: pick(config.profile.name, lang),
     description: pick(config.site.description, lang),
+    id: base,
+    lang: lang === 'zh' ? 'zh-CN' : 'en',
     start_url: base,
     scope: base,
     display: 'standalone',
     background_color: '#0b0d14',
     theme_color: config.site.themeColor,
-    icons: [{ src: `${base}favicon.svg`, sizes: 'any', type: 'image/svg+xml' }],
+    icons: [
+      { src: `${base}favicon.svg`, sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+      { src: `${base}icons/icon-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: `${base}icons/icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+    ],
   };
   await writeFile(path.join(OUT, 'manifest.webmanifest'), JSON.stringify(manifest, null, 2));
 }
 
-// 直接运行脚本时执行构建：node scripts/build.js [--offline]
+// 直接运行脚本时执行构建：node scripts/build.js [--offline] [--no-minify]
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   console.log('▶ 开始构建主页');
-  build({ offline: process.argv.includes('--offline') }).catch((err) => {
+  build({ offline: process.argv.includes('--offline'), minify: !process.argv.includes('--no-minify') }).catch((err) => {
     console.error(`✗ 构建失败：${err.message}`);
     process.exit(1);
   });

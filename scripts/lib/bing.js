@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { readJSON, writeFile } from './utils.js';
+import { readJSON, writeCache } from './utils.js';
 
 const BING = 'https://www.bing.com';
 
@@ -31,7 +31,12 @@ async function fetchArchive(mkt, idx, n) {
   const url = `${BING}/HPImageArchive.aspx?format=js&idx=${idx}&n=${n}&mkt=${encodeURIComponent(mkt)}`;
   const res = await fetch(url, { headers: { 'User-Agent': 'homepager-build' }, signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} (${mkt})`);
-  return (await res.json()).images || [];
+  const json = await res.json();
+  if (!Array.isArray(json?.images) || !json.images.length || json.images.some((img) =>
+    typeof img?.urlbase !== 'string' || !/^\/th\?id=OHR\.[\w-]+$/.test(img.urlbase) ||
+    typeof (img.enddate || img.startdate) !== 'string' || !/^\d{8}$/.test(img.enddate || img.startdate),
+  )) throw new Error(`图片响应格式异常 (${mkt}, idx=${idx})`);
+  return json.images;
 }
 
 /**
@@ -50,12 +55,17 @@ export async function loadBing(config, root, opts = {}) {
   const cacheFile = path.join(root, 'data', 'bing.json');
   const cached = await readJSON(cacheFile);
   // 兼容旧版只有一张图的缓存格式
-  const cache = cached && !cached.images && cached.desktop ? { images: [{ id: cached.desktop, thumb: cached.desktop, ...cached }] } : cached;
+  const legacy = cached && !cached.images && cached.desktop ? { images: [{ id: cached.desktop, thumb: cached.desktop, ...cached }] } : cached;
+  const cache = Array.isArray(legacy?.images) && legacy.images.every((img) => typeof img?.desktop === 'string' && typeof img?.mobile === 'string') ? legacy : null;
+  if (!cache) console.warn('  ⚠ Bing 缓存缺失或格式异常，使用默认渐变背景');
   if (opts.offline) return cache;
 
   const markets = cfg.markets?.length ? cfg.markets : DEFAULT_MARKETS;
   const tasks = markets.flatMap((mkt) => [fetchArchive(mkt, 0, 8), fetchArchive(mkt, 7, 8)]);
   const settled = await Promise.allSettled(tasks);
+  settled.forEach((s, i) => {
+    if (s.status === 'rejected') console.warn(`  ⚠ Bing ${markets[Math.floor(i / 2)]}/idx=${i % 2 ? 7 : 0}：${s.reason?.message || s.reason}（保留可用缓存）`);
+  });
   const seen = new Map();
   const hashes = new Set();
   settled.forEach((s, i) => {
@@ -87,13 +97,18 @@ export async function loadBing(config, root, opts = {}) {
     return cache;
   }
   // 按日期倒序；同一天保持地区顺序，保证第一张是今天的默认地区壁纸
+  if (settled.some((s) => s.status === 'rejected')) {
+    for (const img of cache?.images || []) {
+      if (!seen.has(img.id)) seen.set(img.id, img);
+    }
+  }
   const images = [...seen.values()]
     .map((img, order) => ({ img, order }))
-    .sort((a, b) => b.img.date.localeCompare(a.img.date) || a.order - b.order)
+    .sort((a, b) => String(b.img.date || '').localeCompare(String(a.img.date || '')) || a.order - b.order)
     .map(({ img }) => img)
     .slice(0, cfg.max || 40);
   const data = { images, fetchedAt: new Date().toISOString() };
-  await writeFile(cacheFile, JSON.stringify(data, null, 2) + '\n');
+  await writeCache(cacheFile, data, 'Bing');
   const failed = settled.filter((s) => s.status === 'rejected').length;
   console.log(`  ✓ Bing 壁纸：${images.length} 张（${tasks.length - failed}/${tasks.length} 个请求成功）`);
   return data;

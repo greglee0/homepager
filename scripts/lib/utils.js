@@ -81,34 +81,49 @@ export async function copyDir(src, dest) {
 }
 
 /**
- * 简单压缩 CSS：去掉注释和多余空白，无需额外依赖
+ * 保守压缩 CSS：保护字符串、转义和 url，仅删除整行注释并收拢结构空白
+ * 保留行内注释，避免把词法单元粘连，或把复合选择器变成后代选择器。
  * @param {string} css 原始 CSS
  * @returns {string} 压缩后的 CSS
  */
 export function minifyCss(css) {
-  return css
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\s+/g, ' ')
-    .replace(/\s*([{}:;,>~])\s*/g, '$1')
-    .replace(/;}/g, '}')
-    .trim();
+  const keep = [];
+  const masked = css.replace(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|url\((?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\\[\s\S]|[^)"'\\])*\)|\/\*[\s\S]*?\*\/|\\(?:[0-9a-f]{1,6}(?:\r\n|[\t\n\f\r ])?|[\s\S])/gi, (token, offset) => {
+    if (token.startsWith('/*') && /(?:^|\n)[\t ]*$/.test(css.slice(0, offset)) && /^[\t ]*(?:\r?\n|$)/.test(css.slice(offset + token.length))) return '';
+    keep.push(token);
+    return `\u0000${keep.length - 1}\u0000`;
+  });
+  return masked
+    .replace(/[\t\n\f\r ]+/g, ' ')
+    .replace(/\s*([{};])\s*/g, '$1')
+    .trim()
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => keep[Number(i)]);
 }
 
 /**
- * 压缩 HTML：去掉标签之间的空白，保留 pre/textarea/script 内容不变
+ * 仅压缩 head 的标签间空白，原样保留 body 及原始文本标签
+ * body 的 white-space 可能由样式表、继承或脚本决定，零依赖构建不猜测其布局。
  * @param {string} html 原始 HTML
  * @returns {string} 压缩后的 HTML
  */
 export function minifyHtml(html) {
   const keep = [];
-  const masked = html.replace(/<(pre|textarea|script)[\s\S]*?<\/\1>/gi, (m) => {
-    keep.push(m);
-    return `\u0000${keep.length - 1}\u0000`;
+  let prefix = 'minify-keep-';
+  while (html.includes(prefix)) prefix += 'x';
+  const masked = html.replace(/<(script|style|title|pre|textarea)\b[^>]*>[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->|"[^"]*"|'[^']*'/gi, (token) => {
+    keep.push(token);
+    return `<${prefix}${keep.length - 1}>`;
   });
   return masked
-    .replace(/<!--(?!\[if)[\s\S]*?-->/g, '')
-    .replace(/>\s+</g, '><')
-    .replace(/\s{2,}/g, ' ')
-    .replace(/\u0000(\d+)\u0000/g, (_, i) => keep[Number(i)])
-    .trim();
+    .replace(/<head\b[^>]*>[\s\S]*?<\/head>/i, (head) => head.replace(/>\s+</g, '><'))
+    .replace(new RegExp(`<${prefix}(\\d+)>`, 'g'), (_, i) => keep[Number(i)]);
+}
+
+/** 写入可再生的数据缓存；磁盘只读或缓存写入失败不应中断页面构建。 */
+export async function writeCache(file, data, label) {
+  try {
+    await writeFile(file, JSON.stringify(data, null, 2) + '\n');
+  } catch (err) {
+    console.warn(`  ⚠ ${label} 缓存写入失败：${err.message}（本次仍使用已获取的数据）`);
+  }
 }

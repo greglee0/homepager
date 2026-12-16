@@ -5,6 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from './build.js';
 import { readJSON } from './lib/utils.js';
+import { runRegressionChecks } from './lib/regression.js';
+import config from '../site.config.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const problems = [];
@@ -58,6 +60,22 @@ async function checkLinks(outDir, base) {
       continue;
     }
     if (!html.includes('<title>')) problems.push(`${page} 缺少 <title>`);
+    if (/(?:https?:\/\/greglee0\.github\.io|http:\/\/blog\.greglee\.cn)\/homepager(?:[\/"'\s<#?]|$)/i.test(html)) {
+      problems.push(`${page} 残留旧站点绝对地址`);
+    }
+    if (page !== '404.html') {
+      const url = config.site.url.replace(/^http:/, 'https:').replace(/\/+$/, '') + (page === 'index.html' ? '/' : '/en/');
+      if (!html.includes(`<link rel="canonical" href="${url}">`)) problems.push(`${page} canonical 错误`);
+      for (const [lang, suffix] of [['zh-CN', '/'], ['en', '/en/'], ['x-default', '/']]) {
+        if (!html.includes(`hreflang="${lang}" href="${config.site.url}${suffix}"`)) problems.push(`${page} 缺少正确的 ${lang} hreflang`);
+      }
+      const ld = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+      try {
+        if (JSON.parse(ld?.[1])['@type'] !== 'Person') throw new Error('类型错误');
+      } catch {
+        problems.push(`${page} Person JSON-LD 无效`);
+      }
+    }
     const refs = [...html.matchAll(/(?:href|src)="([^"#]+)"/g)].map((m) => m[1]);
     for (const ref of refs) {
       if (!ref.startsWith(base) || ref.startsWith('//')) continue;
@@ -83,9 +101,19 @@ async function main() {
   console.log('▶ 开始检查');
   await checkI18n();
   checkJsSyntax();
+  await runRegressionChecks();
   const base = '/homepager/';
   const { outDir } = await build({ offline: true, base });
   await checkLinks(outDir, base);
+  const manifest = await readJSON(path.join(outDir, 'manifest.webmanifest'));
+  if (manifest?.start_url !== base || manifest?.scope !== base || !manifest?.icons?.length) problems.push('manifest 部署范围或图标缺失');
+  for (const icon of manifest?.icons || []) {
+    await fs.access(path.join(outDir, icon.src.slice(base.length))).catch(() => problems.push(`manifest 图标不存在：${icon.src}`));
+  }
+  const sitemap = await fs.readFile(path.join(outDir, 'sitemap.xml'), 'utf8');
+  for (const suffix of ['/', '/en/']) {
+    if (!sitemap.includes(`<loc>${config.site.url}${suffix}</loc><lastmod>`)) problems.push(`sitemap 缺少 ${suffix} 或 lastmod`);
+  }
   if (problems.length) {
     console.error(`✗ 发现 ${problems.length} 个问题：\n  - ${problems.join('\n  - ')}`);
     process.exit(1);

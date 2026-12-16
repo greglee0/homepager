@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { readJSON, writeFile } from './utils.js';
+import { readJSON, writeCache } from './utils.js';
 
 /**
  * 解码 XML 实体并去掉 CDATA 包裹
@@ -13,6 +13,10 @@ function decode(s = '') {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(x[0-9a-f]+|\d+);/gi, (entity, code) => {
+      const point = code[0].toLowerCase() === 'x' ? parseInt(code.slice(1), 16) : Number(code);
+      return point > 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff) ? String.fromCodePoint(point) : entity;
+    })
     .replace(/&amp;/g, '&')
     .trim();
 }
@@ -54,14 +58,18 @@ export function parseFeed(xml, feedUrl) {
   const blocks = xml.match(/<(item|entry)[\s>][\s\S]*?<\/\1>/gi) || [];
   return blocks
     .map((b) => {
-      const href = (b.match(/<link[^>]*href="([^"]+)"/i) || [])[1];
+      const links = [...b.matchAll(/<link\b[^>]*>/gi)].map(([tag]) => ({
+        href: (tag.match(/\bhref\s*=\s*(["'])(.*?)\1/i) || [])[2],
+        rel: (tag.match(/\brel\s*=\s*(["'])(.*?)\1/i) || [])[2],
+      }));
+      const href = links.find((link) => link.href && (!link.rel || link.rel === 'alternate'))?.href;
       const rawUrl = href || tagText(b, 'link') || tagText(b, 'url');
       const date = tagText(b, 'published') || tagText(b, 'pubDate') || tagText(b, 'updated') || tagText(b, 'date');
       const body = tagText(b, 'summary') || tagText(b, 'description') || tagText(b, 'content');
       const parsed = date ? new Date(date) : null;
       return {
         title: excerpt(tagText(b, 'title'), 80),
-        url: rawUrl ? new URL(rawUrl, feedUrl).href : '',
+        url: postUrl(decode(rawUrl), feedUrl),
         date: parsed && !isNaN(parsed) ? parsed.toISOString() : null,
         summary: excerpt(body),
       };
@@ -77,18 +85,31 @@ export function parseFeed(xml, feedUrl) {
  */
 export function parseJsonFeed(text, feedUrl) {
   const data = JSON.parse(text);
-  const list = Array.isArray(data) ? data : data.items || data.posts || [];
+  const list = Array.isArray(data) ? data : data?.items || data?.posts;
+  if (!Array.isArray(list)) throw new Error('JSON feed 格式异常：缺少文章数组');
   return list
     .filter((p) => p && p.title && (p.path || p.url) && p.date)
     .map((p) => {
       const parsed = new Date(p.date);
       return {
         title: excerpt(String(p.title), 80),
-        url: new URL(p.path || p.url, feedUrl).href,
+        url: postUrl(p.path || p.url, feedUrl),
         date: isNaN(parsed) ? null : parsed.toISOString(),
         summary: excerpt(String(p.summary || p.content || '')),
       };
-    });
+    })
+    .filter((p) => p.title && p.url);
+}
+
+/** 将文章链接补全为 HTTP(S) 地址，单条坏链接不应丢弃整个 feed。 */
+function postUrl(raw, base) {
+  if (!raw) return '';
+  try {
+    const url = new URL(raw, base);
+    return /^https?:$/.test(url.protocol) ? url.href : '';
+  } catch {
+    return '';
+  }
 }
 
 /**
@@ -100,7 +121,9 @@ export function parseJsonFeed(text, feedUrl) {
  */
 export async function loadPosts(config, root, opts = {}) {
   const cacheFile = path.join(root, 'data', 'posts.json');
-  const cache = (await readJSON(cacheFile)) || { posts: [], source: null, fetchedAt: null };
+  const cached = await readJSON(cacheFile);
+  const cache = cached && Array.isArray(cached.posts) ? cached : { posts: [], source: null, fetchedAt: null };
+  if (!cached || !Array.isArray(cached.posts)) console.warn('  ⚠ 博客缓存缺失或格式异常，使用空文章列表');
   const feeds = config.blog?.feeds || [];
   if (opts.offline || !feeds.length) return cache;
 
@@ -115,7 +138,7 @@ export async function loadPosts(config, root, opts = {}) {
       if (posts.every((p) => p.date)) posts.sort((a, b) => b.date.localeCompare(a.date));
       posts = posts.slice(0, 20);
       const result = { posts, source: url, fetchedAt: new Date().toISOString() };
-      await writeFile(cacheFile, JSON.stringify(result, null, 2) + '\n');
+      await writeCache(cacheFile, result, '博客');
       console.log(`  ✓ 博客文章：${posts.length} 篇（${url}）`);
       return result;
     } catch (err) {

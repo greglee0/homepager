@@ -826,9 +826,43 @@ function layout(ctx, { body, path, noindex = false, title }) {
   const desc = p(site.description);
   const url = `${site.url}/${path}`;
   const avatar = config.profile.avatar || ctx.github.user?.avatar_url || `https://github.com/${config.profile.github}.png`;
+  const shareImage = `${site.url}/icons/icon-512.png`;
+  const firstWallpaper = !noindex && ctx.bing?.images?.[0];
   const alt = ['zh', 'en']
-    .map((l) => `<link rel="alternate" hreflang="${l === 'zh' ? 'zh-CN' : 'en'}" href="${site.url}${ctx.langHref(l).slice(base.length - 1)}">`)
+    .map((l) => `<link rel="alternate" hreflang="${l === 'zh' ? 'zh-CN' : 'en'}" href="${esc(site.url + ctx.langHref(l).slice(base.length - 1))}">`)
     .join('');
+  const connections = new Map();
+  /** 收集启用功能实际使用的第三方源，区分图片和匿名跨域请求。 */
+  const connect = (value, cors = false, early = false) => {
+    try {
+      const origin = new URL(value).origin;
+      if (origin.startsWith('https://')) connections.set(origin, { cors, early });
+    } catch {}
+  };
+  connect(avatar, false, true);
+  if (firstWallpaper) connect(firstWallpaper.desktop, false, true);
+  if (!noindex && config.features.hitokoto) connect('https://v1.hitokoto.cn', true, true);
+  if (!noindex && config.music?.enable && !config.music.songs?.length) {
+    const apis = Array.isArray(config.music.api) ? config.music.api : [config.music.api];
+    apis.forEach((api, i) => connect(api, true, i === 0));
+  }
+  if (!noindex && config.features.busuanzi) connect('https://busuanzi.ibruce.info');
+  if (!noindex && config.features.contributions && !ctx.github.contributions) connect('https://ghchart.rshah.org');
+  const hints = [...connections].map(([origin, { cors, early }]) =>
+    `<link rel="dns-prefetch" href="${esc(origin)}">${early ? `<link rel="preconnect" href="${esc(origin)}"${cors ? ' crossorigin' : ''}>` : ''}`,
+  ).join('');
+  const person = {
+    '@context': 'https://schema.org',
+    '@type': 'Person',
+    name: p(config.profile.name),
+    url: `${site.url}/`,
+    image: new URL(avatar, `${site.url}/`).href,
+    sameAs: config.social.filter((s) => /^https?:\/\//.test(s.url || '')).map((s) => s.url),
+  };
+  // JSON 原始文本用 Unicode 转义，保持可解析并阻止数据闭合 script 标签。
+  const personJson = JSON.stringify(person).replace(/[<>&\u2028\u2029]/g, (ch) =>
+    `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
   const bodyClass = [config.features.loader && !noindex ? 'is-loading' : '', ctx.bing?.images?.length && !noindex ? 'has-hero-image' : '']
     .filter(Boolean)
     .join(' ');
@@ -843,22 +877,35 @@ function layout(ctx, { body, path, noindex = false, title }) {
 <meta name="description" content="${esc(desc)}">
 <meta name="keywords" content="${esc(site.keywords)}">
 <meta name="author" content="${esc(p(config.profile.name))}">
-<meta name="theme-color" content="${esc(site.themeColor)}">
-${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${esc(url)}">${alt}`}
+<meta name="theme-color" content="${esc(site.themeColor)}" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="${esc(site.themeColorDark || '#0b0d14')}" media="(prefers-color-scheme: dark)">
+${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${esc(url)}">${alt}<link rel="alternate" hreflang="x-default" href="${esc(site.url + '/')}">`}
 <meta property="og:type" content="website">
 <meta property="og:title" content="${esc(pageTitle)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:url" content="${esc(url)}">
-<meta property="og:image" content="${esc(avatar)}">
+<meta property="og:site_name" content="${esc(p(site.title))}">
+<meta property="og:locale" content="${ctx.lang === 'zh' ? 'zh_CN' : 'en_US'}">
+<meta property="og:locale:alternate" content="${ctx.lang === 'zh' ? 'en_US' : 'zh_CN'}">
+<meta property="og:image" content="${esc(shareImage)}">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:image:alt" content="${esc(p(config.profile.name))}">
 <meta name="twitter:card" content="summary">
-<link rel="icon" href="${base}favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="${esc(avatar)}">
-<link rel="manifest" href="${base}manifest.webmanifest">
-<link rel="preconnect" href="https://avatars.githubusercontent.com" crossorigin>
+<meta name="twitter:title" content="${esc(pageTitle)}">
+<meta name="twitter:description" content="${esc(desc)}">
+<meta name="twitter:image" content="${esc(shareImage)}">
+<meta name="twitter:image:alt" content="${esc(p(config.profile.name))}">
+<link rel="icon" href="${esc(base)}favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="${esc(base)}icons/apple-touch-icon.png">
+<link rel="manifest" href="${esc(base)}manifest.webmanifest">
+${hints}
+${firstWallpaper ? `<link rel="preload" as="image" href="${esc(firstWallpaper.mobile)}" media="(max-width: 720px) and (orientation: portrait)" fetchpriority="high"><link rel="preload" as="image" href="${esc(firstWallpaper.desktop)}" media="not all and (max-width: 720px) and (orientation: portrait)" fetchpriority="high">` : ''}
+${!noindex ? `<script type="application/ld+json">${personJson}</script>` : ''}
 <script>${themeBoot}</script>
 <link rel="stylesheet" href="${base}${assets.css}">
 <script src="${base}${assets.js}" defer></script>
-${config.features.busuanzi && !noindex ? '<script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>' : ''}
+${config.features.busuanzi && !noindex ? `<script>(function(){function schedule(){function load(){var s=document.createElement('script');s.async=true;s.src='https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js';document.head.appendChild(s)}if(window.requestIdleCallback){window.requestIdleCallback(load,{timeout:3000})}else{setTimeout(load,1000)}}if(document.readyState==='complete'){schedule()}else{window.addEventListener('load',schedule,{once:true})}})()</script>` : ''}
 </head>
 <body${bodyClass ? ` class="${bodyClass}"` : ''}>
 ${config.features.loader && !noindex ? '<div class="loader" id="loader" aria-hidden="true"><svg class="spinner" viewBox="0 0 50 50"><circle cx="25" cy="25" r="20" fill="none" stroke-width="4"></circle></svg></div>' : ''}
