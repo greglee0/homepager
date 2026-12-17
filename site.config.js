@@ -8,11 +8,11 @@ export default {
   /** 站点基础信息 */
   site: {
     /** 正式访问地址（用于 sitemap、canonical、分享卡片），不要以 / 结尾 */
-    url: 'https://blog.greglee.cn/homepager',
+    url: 'https://greglee.cn',
     /** 博客 Atom 日期所使用的时区 */
     timezone: 'Asia/Shanghai',
     /** 自定义域名，填写后会生成 CNAME 文件；留空则使用 GitHub Pages 默认地址 */
-    cname: '',
+    cname: 'greglee.cn',
     title: { zh: '铭记的主页', en: "Greglee's Home" },
     description: {
       zh: '铭记（Greglee）的个人主页：Android 开发者，AIDE-Plus 维护者。',
