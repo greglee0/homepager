@@ -40,7 +40,14 @@ async function serve(req, res) {
     req.on('close', () => clients.delete(res));
     return;
   }
-  let file = path.join(OUT, decodeURIComponent(url.pathname));
+  let pathname;
+  try {
+    pathname = decodeURIComponent(url.pathname);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Bad Request');
+    return;
+  }
+  let file = path.join(OUT, pathname);
   if (!file.startsWith(OUT)) {
     res.writeHead(403).end();
     return;

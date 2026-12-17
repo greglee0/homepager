@@ -293,6 +293,28 @@ function day(iso) {
 }
 
 /**
+ * 按站点时区格式化文章日期
+ * @param {string|null} iso ISO 时间字符串
+ * @param {string} timeZone IANA 时区
+ * @returns {string} YYYY-MM-DD 日期，无效时回退到原日期文本
+ */
+function formatPostDate(iso, timeZone) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return day(iso);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const year = parts.find((part) => part.type === 'year').value;
+  const month = parts.find((part) => part.type === 'month').value;
+  const dayOfMonth = parts.find((part) => part.type === 'day').value;
+  return `${year}-${month}-${dayOfMonth}`;
+}
+
+/**
  * 把更新日志要点拆成“标题：内容”两部分，标题加粗显示
  * @param {string} note 单条要点
  * @returns {string} HTML
@@ -386,7 +408,7 @@ function renderPosts(ctx) {
   const cards = list
     .map(
       (post) => `<a class="card post-card reveal" href="${esc(post.url)}" target="_blank" rel="noopener">
-      ${post.date ? `<time datetime="${esc(post.date)}">${day(post.date)}</time>` : ''}
+      ${post.date ? `<time datetime="${esc(post.date)}">${esc(formatPostDate(post.date, config.site.timezone || 'UTC'))}</time>` : ''}
       <h3>${esc(post.title)}</h3>
       ${post.summary ? `<p>${esc(post.summary)}</p>` : ''}
     </a>`,
@@ -439,13 +461,15 @@ function friendGroups(friends) {
 /**
  * 渲染一张友链卡片，头像加载失败时显示名字首字
  * @param {object} f 友链 { name, url, avatar, desc }
+ * @param {function} pickText 取当前语言文本的函数
  * @returns {string} HTML
  */
-function friendCard(f) {
+function friendCard(f, pickText) {
   const initial = [...f.name.replace(/^[【\[(（].*?[】\])）]/, '')][0] || '?';
+  const desc = pickText(f.desc) || new URL(f.url).host;
   return `<a class="card friend reveal" href="${esc(f.url)}" target="_blank" rel="noopener">
       <span class="friend-avatar" aria-hidden="true">${esc(initial)}${f.avatar ? `<img src="${esc(f.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>
-      <span class="friend-body"><b>${esc(f.name)}</b><small>${esc(f.desc || new URL(f.url).host)}</small></span>
+      <span class="friend-body"><b>${esc(f.name)}</b><small>${esc(desc)}</small></span>
     </a>`;
 }
 
@@ -465,7 +489,7 @@ function renderFriends(ctx) {
       const head = name
         ? `<div class="friend-group-head"><h3>${esc(name)}</h3>${desc ? `<span>${esc(desc)}</span>` : ''}<em>${g.links.length}</em></div>`
         : '';
-      return `<div class="friend-group">${head}<div class="friend-grid">${g.links.map(friendCard).join('')}</div></div>`;
+      return `<div class="friend-group">${head}<div class="friend-grid">${g.links.map((f) => friendCard(f, p)).join('')}</div></div>`;
     })
     .join('');
   return `<section class="section" id="friends" aria-labelledby="friends-title">
@@ -727,7 +751,7 @@ function clientData(ctx) {
   return {
     lang: ctx.lang,
     features: config.features,
-    quotes: config.quotes,
+    quotes: config.quotes?.[ctx.lang] || config.quotes || [],
     i18n: {
       week: dict.week,
       greet: dict.greet,
@@ -869,7 +893,7 @@ function layout(ctx, { body, path, noindex = false, title }) {
     .filter(Boolean)
     .join(' ');
   // 主题预加载：在 CSS 生效前设置 data-theme，避免深色模式闪白
-  const themeBoot = `(function(){try{var m=localStorage.getItem('theme')||'auto';var d=m==='dark'||(m==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';document.documentElement.dataset.themeMode=m}catch(e){document.documentElement.dataset.theme='light'}})()`;
+  const themeBoot = `(function(){var d=false;try{var m=localStorage.getItem('theme')||'auto';d=m==='dark'||(m==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';document.documentElement.dataset.themeMode=m}catch(e){document.documentElement.dataset.theme='light'}var c=document.querySelectorAll('meta[name="theme-color"]');var k=d?'data-theme-color-dark':'data-theme-color-light';for(var i=0;i<c.length;i++){var v=c[i].getAttribute(k);if(v){c[i].setAttribute('content',v);c[i].removeAttribute('media')}}})()`;
   return `<!doctype html>
 <html lang="${esc(ctx.dict.htmlLang)}" data-theme="light">
 <head>
@@ -877,10 +901,10 @@ function layout(ctx, { body, path, noindex = false, title }) {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(pageTitle)}</title>
 <meta name="description" content="${esc(desc)}">
-<meta name="keywords" content="${esc(site.keywords)}">
+<meta name="keywords" content="${esc(p(site.keywords))}">
 <meta name="author" content="${esc(p(config.profile.name))}">
-<meta name="theme-color" content="${esc(site.themeColor)}" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="${esc(site.themeColorDark || '#0b0d14')}" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="${esc(site.themeColor)}" media="(prefers-color-scheme: light)" data-theme-color-light="${esc(site.themeColor)}" data-theme-color-dark="${esc(site.themeColorDark || '#0b0d14')}">
+<meta name="theme-color" content="${esc(site.themeColorDark || '#0b0d14')}" media="(prefers-color-scheme: dark)" data-theme-color-light="${esc(site.themeColor)}" data-theme-color-dark="${esc(site.themeColorDark || '#0b0d14')}">
 ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${esc(url)}">${alt}<link rel="alternate" hreflang="x-default" href="${esc(site.url + '/')}">`}
 <meta property="og:type" content="website">
 <meta property="og:title" content="${esc(pageTitle)}">

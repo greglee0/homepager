@@ -138,6 +138,12 @@
     var dark = mode === 'dark' || (mode === 'auto' && media.matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     document.documentElement.dataset.themeMode = mode;
+    $$('meta[name="theme-color"]').forEach(function (meta) {
+      var color = meta.getAttribute(dark ? 'data-theme-color-dark' : 'data-theme-color-light');
+      if (!color) return;
+      meta.setAttribute('content', color);
+      meta.removeAttribute('media');
+    });
     var btn = $('#theme-toggle');
     if (btn && I.theme) btn.title = I.theme.toggle + '（' + I.theme[mode] + '）';
   }
@@ -191,7 +197,8 @@
     var y = now.getFullYear();
     var m = now.getMonth();
     var dayStart = new Date(y, m, now.getDate());
-    var today = (now - dayStart) / 864e5;
+    var dayEnd = new Date(y, m, now.getDate() + 1);
+    var today = (now - dayStart) / (dayEnd - dayStart);
     // 周一作为一周开始
     var weekday = (now.getDay() + 6) % 7;
     var week = (weekday + today) / 7;
@@ -308,7 +315,8 @@
 
   /** 随机取一句本地备选 */
   function localQuote() {
-    var list = SITE.quotes || [];
+    var quotes = SITE.quotes || [];
+    var list = Array.isArray(quotes) ? quotes : quotes[SITE.lang] || quotes.zh || [];
     if (!list.length) return;
     var q = list[Math.floor(Math.random() * list.length)];
     showQuote(q.text, q.from);

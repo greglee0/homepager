@@ -9,6 +9,8 @@ export default {
   site: {
     /** 正式访问地址（用于 sitemap、canonical、分享卡片），不要以 / 结尾 */
     url: 'https://blog.greglee.cn/homepager',
+    /** 博客 Atom 日期所使用的时区 */
+    timezone: 'Asia/Shanghai',
     /** 自定义域名，填写后会生成 CNAME 文件；留空则使用 GitHub Pages 默认地址 */
     cname: '',
     title: { zh: '铭记的主页', en: "Greglee's Home" },
@@ -16,7 +18,10 @@ export default {
       zh: '铭记（Greglee）的个人主页：Android 开发者，AIDE-Plus 维护者。',
       en: 'Personal homepage of Greglee, Android developer and maintainer of AIDE-Plus.',
     },
-    keywords: 'Greglee,铭记,AIDE-Plus,Android,个人主页',
+    keywords: {
+      zh: 'Greglee,铭记,AIDE-Plus,Android,个人主页',
+      en: 'Greglee,AIDE-Plus,Android,personal homepage',
+    },
     /** 主题色，会用于浏览器地址栏和强调色 */
     themeColor: '#3f51b5',
     /** 深色系统主题下的浏览器地址栏颜色 */
@@ -203,16 +208,16 @@ export default {
       name: { zh: '参考博客', en: 'Reference blogs' },
       desc: { zh: '欢迎互换友链', en: 'Link exchanges welcome' },
       links: [
-        { name: '【茶】贰猹の小窝', url: 'https://noionion.top/', avatar: 'https://noionion-picture-bed.oss-cn-hangzhou.aliyuncs.com/img/head.jpg', desc: '用这生命中的每一秒，给自己一个不后悔的未来' },
+        { name: '【茶】贰猹の小窝', url: 'https://noionion.top/', avatar: 'https://noionion-picture-bed.oss-cn-hangzhou.aliyuncs.com/img/head.jpg', desc: { zh: '用这生命中的每一秒，给自己一个不后悔的未来', en: 'May every second of this life shape a future you will not regret.' } },
         { name: 'AriasakaのBlog', url: 'https://blog.yaria.top/', avatar: 'https://img.0v0.my/2024/12/05/67517ba094506.png', desc: '' },
-        { name: '墨七', url: 'https://mo7.cc/', avatar: 'https://file.mo7.cc/static/lxh_gif/lxh_71.gif', desc: '墨染七弦月，笔耕半亩田' },
+        { name: '墨七', url: 'https://mo7.cc/', avatar: 'https://file.mo7.cc/static/lxh_gif/lxh_71.gif', desc: { zh: '墨染七弦月，笔耕半亩田', en: 'Ink colors the seven-string moon; the pen tills a half-acre field.' } },
       ],
     },
     {
       name: { zh: '群友的博客', en: 'Friends from the group' },
       desc: { zh: '一些大佬', en: 'Some awesome folks' },
       links: [
-        { name: '沐雨酆臻', url: 'https://blg.myfz.fun', avatar: 'https://myfz.fun/blg/logo/logo.png', desc: '沐雨酆臻个人博客' },
+        { name: '沐雨酆臻', url: 'https://blg.myfz.fun', avatar: 'https://myfz.fun/blg/logo/logo.png', desc: { zh: '沐雨酆臻个人博客', en: 'A personal blog by Muyufengzhen.' } },
       ],
     },
   ],
@@ -273,11 +278,19 @@ export default {
     shortcuts: true,
   },
 
-  /** 一言接口失败时的本地备选句子 */
-  quotes: [
-    { text: '生如不定流水，夕拾朝花难寻。', from: '铭记' },
-    { text: 'Talk is cheap. Show me the code.', from: 'Linus Torvalds' },
-    { text: '路漫漫其修远兮，吾将上下而求索。', from: '屈原' },
-    { text: 'Stay hungry, stay foolish.', from: 'Steve Jobs' },
-  ],
+  /** 一言接口失败时按语言显示的本地备选句子 */
+  quotes: {
+    zh: [
+      { text: '生如不定流水，夕拾朝花难寻。', from: '铭记' },
+      { text: 'Talk is cheap. Show me the code.', from: 'Linus Torvalds' },
+      { text: '路漫漫其修远兮，吾将上下而求索。', from: '屈原' },
+      { text: 'Stay hungry, stay foolish.', from: 'Steve Jobs' },
+    ],
+    en: [
+      { text: 'Life flows like a river; yesterday’s blossoms are hard to find again.', from: 'Greglee' },
+      { text: 'Talk is cheap. Show me the code.', from: 'Linus Torvalds' },
+      { text: 'The road ahead is long; I will seek high and low.', from: 'Qu Yuan' },
+      { text: 'Stay hungry, stay foolish.', from: 'Steve Jobs' },
+    ],
+  },
 };

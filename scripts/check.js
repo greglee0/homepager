@@ -95,6 +95,64 @@ async function checkLinks(outDir, base) {
 }
 
 /**
+ * 扫描英文首页的可见文本，限制汉字只出现在明确列出的外部数据中
+ * @param {string} outDir 构建输出目录
+ */
+async function checkEnglishHan(outDir) {
+  const page = 'en/index.html';
+  const raw = await fs.readFile(path.join(outDir, page), 'utf8');
+  const data = raw.match(/<script>window\.__SITE__=([\s\S]*?)<\/script>/);
+  const quotes = JSON.parse(data?.[1] || '{}').quotes || [];
+  if (!Array.isArray(quotes)) problems.push(page + ' must contain a language-specific quote list');
+  for (const quote of Array.isArray(quotes) ? quotes : []) {
+    if (/[\u4e00-\u9fff]/.test((quote.text || '') + (quote.from || ''))) problems.push(page + ' contains undeclared Chinese in a local quote');
+  }
+  const html = raw
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '');
+  const tokens = html.match(/<!--[\s\S]*?-->|<![^>]*>|<\/?[a-z][^>]*>|[^<]+/gi) || [];
+  const voidTags = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+  const stack = [];
+  const external = [];
+
+  for (const token of tokens) {
+    if (token.startsWith('<!--') || token.startsWith('<!')) continue;
+    const closing = token.match(/^<\/\s*([a-z][\w:-]*)/i);
+    if (closing) {
+      const index = stack.map((item) => item.tag).lastIndexOf(closing[1].toLowerCase());
+      if (index >= 0) stack.length = index;
+      continue;
+    }
+    const opening = token.match(/^<([a-z][\w:-]*)\b/i);
+    if (opening) {
+      const tag = opening[1].toLowerCase();
+      const className = (token.match(/\bclass=["']([^"']*)["']/i) || [])[1] || '';
+      if (!voidTags.has(tag) && !/\/\s*>$/.test(token)) stack.push({ tag, className: className.split(/\s+/) });
+      continue;
+    }
+
+    const visibleText = token.replace(/&#(?:x([\da-f]+)|(\d+));/gi, (_, hex, dec) => {
+      const code = parseInt(hex || dec, hex ? 16 : 10);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    });
+    if (!/[\u4e00-\u9fff]/.test(visibleText)) continue;
+    const classes = stack.flatMap((item) => item.className);
+    const last = stack[stack.length - 1];
+    let source = '';
+    if (classes.includes('repo-card') && (classes.includes('repo-name') || classes.includes('repo-desc'))) source = 'GitHub repository names/descriptions (external data)';
+    else if (classes.includes('notes')) source = 'GitHub release notes (external data)';
+    else if (classes.includes('post-card') && ['h3', 'p'].includes(last?.tag)) source = 'Blog Atom post title/summary (external data)';
+    else if (classes.includes('friend') && (classes.includes('friend-avatar') || last?.tag === 'b')) source = 'Friend site name/avatar initial (external data)';
+    const text = visibleText.replace(/\s+/g, ' ').trim();
+    if (source) external.push({ source, text });
+    else if (text) problems.push(page + ' contains undeclared Chinese text: ' + text);
+  }
+
+  console.log('ℹ ' + page + ' external-data Han whitelist: ' + external.length + ' text nodes');
+  external.forEach(({ source, text }) => console.log('  - ' + source + ': ' + text));
+}
+
+/**
  * 完整检查：语言文件、脚本语法、离线构建、链接完整性
  */
 async function main() {
@@ -105,6 +163,7 @@ async function main() {
   const base = '/homepager/';
   const { outDir } = await build({ offline: true, base });
   await checkLinks(outDir, base);
+  await checkEnglishHan(outDir);
   const manifest = await readJSON(path.join(outDir, 'manifest.webmanifest'));
   if (manifest?.start_url !== base || manifest?.scope !== base || !manifest?.icons?.length) problems.push('manifest 部署范围或图标缺失');
   for (const icon of manifest?.icons || []) {
