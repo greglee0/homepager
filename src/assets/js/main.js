@@ -476,6 +476,7 @@
     if (!menuBtn || !nav) return;
     menuBtn.setAttribute('aria-expanded', String(open));
     nav.classList.toggle('open', open);
+    if (open && navLinks.length) navLinks[0].focus({ preventScroll: true });
   }
 
   if (menuBtn && nav) {
@@ -489,6 +490,13 @@
     });
     document.addEventListener('click', function (e) {
       if (!nav.contains(e.target) && !menuBtn.contains(e.target)) setMenu(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && menuBtn.getAttribute('aria-expanded') === 'true') {
+        e.preventDefault();
+        setMenu(false);
+        menuBtn.focus({ preventScroll: true });
+      }
     });
   }
 
@@ -518,6 +526,14 @@
     var index = 0;
     var busy = false;
 
+    /** 按方向构造和服务端 picture 相同的尺寸候选，预加载与切换复用。 */
+    function srcset(w, portrait) {
+      var base = w.desktop.replace(/_1920x1080\.jpg$/, '');
+      return portrait
+        ? [base + '_480x800.jpg 480w', base + '_720x1280.jpg 720w', base + '_1080x1920.jpg 1080w'].join(', ')
+        : [base + '_1366x768.jpg 1366w', base + '_1920x1080.jpg 1920w'].join(', ');
+    }
+
     /**
      * 显示第 i 张壁纸：先预加载，加载完成后淡入，避免出现空白
      * @param {number} i 下标
@@ -527,16 +543,19 @@
       if (busy) return;
       index = (i + list.length) % list.length;
       var w = list[index];
-      var portrait = window.matchMedia('(max-width: 720px) and (orientation: portrait)').matches;
+      var portrait = window.matchMedia('(orientation: portrait)').matches;
       var pre = new Image();
       busy = true;
-      img.classList.add('switching');
+      if (!reduceMotion) img.classList.add('switching');
       pre.onload = pre.onerror = function () {
-        if (source) source.srcset = w.mobile;
+        if (source) source.srcset = srcset(w, true);
+        img.srcset = srcset(w, false);
         img.src = w.desktop;
         img.classList.remove('switching');
         busy = false;
       };
+      pre.sizes = (portrait && source ? source : img).sizes;
+      pre.srcset = srcset(w, portrait);
       pre.src = portrait ? w.mobile : w.desktop;
       titleEl.textContent = w.title;
       credit.href = w.link;

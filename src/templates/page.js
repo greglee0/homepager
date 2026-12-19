@@ -101,6 +101,22 @@ function renderHeader(ctx) {
 </header>`;
 }
 
+/** 竖屏壁纸的取图宽度：小屏手机按一半宽度取图，遮罩下看不出差别，体积明显更小 */
+const PORTRAIT_SIZES = '(max-width: 480px) 50vw, 100vw';
+
+/**
+ * 按屏幕方向生成响应式壁纸候选，与前端切换壁纸时使用的尺寸一致
+ * @param {object} image 壁纸数据
+ * @param {boolean} portrait 是否竖屏
+ * @returns {string} srcset
+ */
+function wallpaperSrcset(image, portrait) {
+  const base = image.desktop.replace(/_1920x1080\.jpg$/, '');
+  return portrait
+    ? [base + '_480x800.jpg 480w', base + '_720x1280.jpg 720w', base + '_1080x1920.jpg 1080w'].join(', ')
+    : [base + '_1366x768.jpg 1366w', base + '_1920x1080.jpg 1920w'].join(', ');
+}
+
 /**
  * 渲染首屏：Bing 每日壁纸背景、头像、问候、名字、身份轮播、签名、按钮和社交图标
  * @param {object} ctx 渲染上下文
@@ -114,8 +130,8 @@ function renderHero(ctx) {
   const first = bing?.images?.[0];
   const wallpaper = first
     ? `<picture class="hero-wallpaper" aria-hidden="true">
-      <source id="wp-source" media="(max-width: 720px) and (orientation: portrait)" srcset="${esc(first.mobile)}">
-      <img id="wp-img" src="${esc(first.desktop)}" alt="" fetchpriority="high" decoding="async">
+      <source id="wp-source" media="(orientation: portrait)" sizes="${PORTRAIT_SIZES}" srcset="${esc(wallpaperSrcset(first, true))}">
+      <img id="wp-img" src="${esc(first.desktop)}" srcset="${esc(wallpaperSrcset(first, false))}" sizes="100vw" alt="" fetchpriority="high" decoding="async">
     </picture><div class="hero-scrim" aria-hidden="true"></div>`
     : '';
   const many = (bing?.images?.length || 0) > 1;
@@ -722,7 +738,7 @@ function renderPalette(ctx) {
   return `<dialog class="palette" id="palette" aria-label="${esc(t('palette.hint'))}">
   <div class="palette-box">
     <div class="palette-search"><input id="palette-input" type="text" autocomplete="off" spellcheck="false" placeholder="${esc(t('palette.placeholder'))}" aria-label="${esc(t('palette.placeholder'))}"><button class="icon-btn" id="palette-close" type="button" aria-label="${esc(t('responsive.close'))}">${icon('x')}</button></div>
-    <ul id="palette-list" role="listbox"></ul>
+    <ul id="palette-list" role="listbox" aria-label="${esc(t('palette.placeholder'))}"></ul>
     <p class="palette-foot"><kbd>↑</kbd><kbd>↓</kbd> · <kbd>Enter</kbd> · <kbd>Esc</kbd></p>
   </div>
 </dialog>`;
@@ -926,7 +942,7 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <link rel="apple-touch-icon" sizes="180x180" href="${esc(base)}icons/apple-touch-icon.png">
 <link rel="manifest" href="${esc(base)}manifest.webmanifest">
 ${hints}
-${firstWallpaper ? `<link rel="preload" as="image" href="${esc(firstWallpaper.mobile)}" media="(max-width: 720px) and (orientation: portrait)" fetchpriority="high"><link rel="preload" as="image" href="${esc(firstWallpaper.desktop)}" media="not all and (max-width: 720px) and (orientation: portrait)" fetchpriority="high">` : ''}
+${firstWallpaper ? `<link rel="preload" as="image" imagesrcset="${esc(wallpaperSrcset(firstWallpaper, true))}" imagesizes="${PORTRAIT_SIZES}" media="(orientation: portrait)" fetchpriority="high"><link rel="preload" as="image" imagesrcset="${esc(wallpaperSrcset(firstWallpaper, false))}" imagesizes="100vw" media="(orientation: landscape)" fetchpriority="high">` : ''}
 ${!noindex ? `<script type="application/ld+json">${personJson}</script>` : ''}
 <script>${themeBoot}</script>
 <link rel="stylesheet" href="${base}${assets.css}">
