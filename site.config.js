@@ -136,10 +136,13 @@ export default {
     },
   ],
 
-  /** 博客：构建时依次尝试 feeds，读取最新文章 */
+  /** 博客：构建时依次尝试 feeds，读取最新文章；GitHub Actions 访问博客域名会被 Cloudflare 拒绝（403），第二个地址是同一份文件 */
   blog: {
     url: 'https://blog.greglee.cn',
-    feeds: ['https://blog.greglee.cn/atom.xml'],
+    feeds: [
+      'https://blog.greglee.cn/atom.xml',
+      'https://raw.githubusercontent.com/greglee0/greglee0.github.io/web/atom.xml',
+    ],
     /** 展示文章数量 */
     count: 6,
   },

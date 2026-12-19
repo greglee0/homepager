@@ -142,6 +142,7 @@ async function checkEnglishHan(outDir) {
     if (classes.includes('repo-card') && (classes.includes('repo-name') || classes.includes('repo-desc'))) source = 'GitHub repository names/descriptions (external data)';
     else if (classes.includes('notes')) source = 'GitHub release notes (external data)';
     else if (classes.includes('post-card') && ['h3', 'p'].includes(last?.tag)) source = 'Blog Atom post title/summary (external data)';
+    else if (classes.includes('wallpaper-credit')) source = 'Bing wallpaper title (external data)';
     else if (classes.includes('friend') && (classes.includes('friend-avatar') || last?.tag === 'b')) source = 'Friend site name/avatar initial (external data)';
     const text = visibleText.replace(/\s+/g, ' ').trim();
     if (source) external.push({ source, text });
