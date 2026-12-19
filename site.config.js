@@ -183,6 +183,11 @@ export default {
   /** 时间线（倒序排列，最新的在前） */
   timeline: [
     {
+      date: '2026-11',
+      title: { zh: '博客换上自研生成器', en: 'Blog on its own generator' },
+      desc: { zh: '用 Node.js 自己写了静态博客生成器，替换掉 Hexo。', en: 'Replaced Hexo with a static blog generator I wrote in Node.js.' },
+    },
+    {
       date: '2026-10',
       title: { zh: 'AIDE-Plus 新版设置页', en: 'New settings for AIDE-Plus' },
       desc: { zh: '重做设置首页与搜索体验，完善图标库和签名设置。', en: 'Reworked settings home & search, icon library and signing.' },
