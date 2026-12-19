@@ -121,6 +121,13 @@ button {
   outline-offset: 2px;
 }
 
+/* 壁纸明暗不定，用黑白双环保证焦点在任何图片上都可见 */
+.hero :focus-visible,
+.topbar:not(.scrolled) :focus-visible {
+  outline-color: #fff;
+  box-shadow: 0 0 0 5px #111;
+}
+
 ::selection {
   background: var(--primary-a24);
 }
@@ -399,7 +406,7 @@ html[data-theme='dark'] .hero {
 .hero-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.42) 40%, rgba(0, 0, 0, 0.6));
+  background: linear-gradient(rgba(0, 0, 0, 0.56), rgba(0, 0, 0, 0.54) 40%, rgba(0, 0, 0, 0.6));
 }
 
 /* 壁纸较亮或较花时保证文字清晰 */
@@ -428,7 +435,6 @@ html[data-theme='dark'] .hero {
 .hero-greet {
   margin: 0;
   font-size: 16px;
-  opacity: 0.85;
 }
 
 .hero-name {
@@ -467,7 +473,6 @@ html[data-theme='dark'] .hero {
   margin: 10px 0 24px;
   max-width: 560px;
   font-size: 15px;
-  opacity: 0.85;
 }
 
 .hero-cta {
@@ -2021,10 +2026,12 @@ html[data-theme='dark'] .cal-img {
   background: var(--secondary);
   box-shadow: var(--e6);
   transform: scale(0);
-  transition: transform 0.2s var(--ease), box-shadow 0.2s;
+  visibility: hidden;
+  transition: transform 0.2s var(--ease), box-shadow 0.2s, visibility 0.2s;
 }
 
 .back-top.show {
+  visibility: visible;
   transform: scale(1);
 }
 

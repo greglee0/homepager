@@ -21,6 +21,20 @@ export function imageKey(urlbase) {
 }
 
 /**
+ * 清洗 Bing 壁纸标题：占位标题 Info 改用版权文字中的作品名。
+ * @param {unknown} title Bing 返回的标题
+ * @param {unknown} copyright Bing 返回的版权说明
+ * @returns {string} 可展示的壁纸标题
+ */
+export function cleanWallpaperTitle(title, copyright) {
+  const value = String(title || '').trim();
+  if (value && !/^info$/i.test(value)) return value;
+  return String(copyright || '')
+    .replace(/\s*\(©[^)]*\)\s*$/i, '')
+    .trim() || value;
+}
+
+/**
  * 请求某个地区从第 idx 天开始的 n 张壁纸
  * @param {string} mkt 地区
  * @param {number} idx 从几天前开始（0 为今天）
@@ -56,7 +70,12 @@ export async function loadBing(config, root, opts = {}) {
   const cached = await readJSON(cacheFile);
   // 兼容旧版只有一张图的缓存格式
   const legacy = cached && !cached.images && cached.desktop ? { images: [{ id: cached.desktop, thumb: cached.desktop, ...cached }] } : cached;
-  const cache = Array.isArray(legacy?.images) && legacy.images.every((img) => typeof img?.desktop === 'string' && typeof img?.mobile === 'string') ? legacy : null;
+  const cache = Array.isArray(legacy?.images) && legacy.images.every((img) => typeof img?.desktop === 'string' && typeof img?.mobile === 'string')
+    ? {
+        ...legacy,
+        images: legacy.images.map((img) => (img.title === undefined ? img : { ...img, title: cleanWallpaperTitle(img.title, img.copyright) })),
+      }
+    : null;
   if (!cache) console.warn('  ⚠ Bing 缓存缺失或格式异常，使用默认渐变背景');
   if (opts.offline) return cache;
 
@@ -82,8 +101,8 @@ export async function loadBing(config, root, opts = {}) {
         desktop: `${BING}${img.urlbase}_1920x1080.jpg`,
         mobile: `${BING}${img.urlbase}_1080x1920.jpg`,
         thumb: `${BING}${img.urlbase}_400x240.jpg`,
-        title: img.title || '',
         copyright: img.copyright || '',
+        title: cleanWallpaperTitle(img.title, img.copyright),
         link: img.copyrightlink && /^https?:/.test(img.copyrightlink) ? img.copyrightlink : BING,
         date: img.enddate || img.startdate || '',
         mkt,
@@ -102,9 +121,17 @@ export async function loadBing(config, root, opts = {}) {
       if (!seen.has(img.id)) seen.set(img.id, img);
     }
   }
+  // idx=0 的默认市场图片优先；其它市场的日期可能因时区领先一天。
+  const defaultImageId = settled[0]?.status === 'fulfilled'
+    ? imageKey(settled[0].value[0].urlbase)
+    : cache?.images?.find((img) => img.mkt === markets[0])?.id || null;
   const images = [...seen.values()]
     .map((img, order) => ({ img, order }))
-    .sort((a, b) => String(b.img.date || '').localeCompare(String(a.img.date || '')) || a.order - b.order)
+    .sort((a, b) => {
+      if (a.img.id === defaultImageId) return -1;
+      if (b.img.id === defaultImageId) return 1;
+      return String(b.img.date || '').localeCompare(String(a.img.date || '')) || a.order - b.order;
+    })
     .map(({ img }) => img)
     .slice(0, cfg.max || 40);
   const data = { images, fetchedAt: new Date().toISOString() };
